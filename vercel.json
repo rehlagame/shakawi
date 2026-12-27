@@ -1,6 +1,5 @@
 {
   "version": 2,
-  "regions": ["dxb1"],
   "rewrites": [
     {
       "source": "/favicon.ico",
