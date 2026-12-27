@@ -5,7 +5,6 @@
     activeTab: 'new',
     logScope: 'today',
     logQuery: '',
-    isVercel: false,
     fetchedAddress: null,
     lastFetchedQuery: '',
     activeComplaint: null,
@@ -149,7 +148,7 @@
   }
 
   /* =========================================================
-     LOCAL STORAGE BACKUP (Ensures persistence on Vercel)
+     100% LOCAL ON-DEVICE STORAGE (Zero Server Transmission)
      ========================================================= */
   function readLocalComplaints() {
     try {
@@ -288,58 +287,30 @@
     el.lookupSpinner.classList.remove('hidden');
 
     try {
-      let data = null;
-      let serverDup = null;
-
-      // Primary: Direct browser lookup against Kuwait Finder (uses user's Kuwait IP, avoids Vercel geo-block)
-      if (window.PaciClient && typeof window.PaciClient.lookupDirect === 'function') {
-        try {
-          data = await window.PaciClient.lookupDirect(rawQuery);
-        } catch (directErr) {
-          if (directErr && directErr.isNotFound) {
-            state.fetchedAddress = null;
-            state.lastFetchedQuery = '';
-            el.addressSummary.classList.add('hidden');
-            showBanner('error', directErr.message || 'يرجى التحقق من العنوان');
-            return null;
-          }
-          // Network error on direct lookup: try backend proxy fallback if available
-        }
-      }
-
-      if (!data) {
-        const res = await fetch(`/api/lookup?q=${encodeURIComponent(rawQuery)}`);
-        const json = await res.json();
-
-        if (!res.ok || !json.ok) {
-          state.fetchedAddress = null;
-          state.lastFetchedQuery = '';
-          el.addressSummary.classList.add('hidden');
-          showBanner('error', json.error || 'يرجى التحقق من العنوان');
-          return null;
-        }
-        data = json.data;
-        serverDup = json.duplicates && json.duplicates.samePaciToday;
-      }
-
+      const data = await window.PaciClient.lookupDirect(rawQuery);
       state.fetchedAddress = data;
       state.lastFetchedQuery = rawQuery;
       populateManualInputs(data);
       renderAddressSummary(data);
 
-      const dup =
-        serverDup ||
-        findLocalDuplicateToday(data.inputPaci || data.buildingPaci);
-
+      const dup = findLocalDuplicateToday(data.inputPaci || data.buildingPaci);
       if (dup) {
         el.duplicateBanner.textContent = `تنبيه: يوجد بلاغ مسجل مسبقاً لهذا العنوان اليوم (شكوى رقم ${dup.complaintNumber} الساعة ${dup.time}).`;
         el.duplicateBanner.classList.remove('hidden');
       }
 
       return data;
-    } catch {
-      el.manualFields.classList.remove('hidden');
-      showBanner('error', 'يرجى التحقق من العنوان أو إدخاله يدوياً أدناه.');
+    } catch (err) {
+      state.fetchedAddress = null;
+      state.lastFetchedQuery = '';
+      el.addressSummary.classList.add('hidden');
+
+      if (err && err.isNotFound) {
+        showBanner('error', err.message || 'يرجى التحقق من العنوان');
+      } else {
+        el.manualFields.classList.remove('hidden');
+        showBanner('error', 'تعذر الاتصال بخدمة كويت فايندر حالياً. يمكنك كتابة العنوان يدوياً أدناه.');
+      }
       return null;
     } finally {
       el.lookupBtn.disabled = false;
@@ -391,7 +362,6 @@
       return;
     }
 
-    // Auto-lookup if user typed a PACI number or full address and didn't click Lookup yet
     if (rawQuery && (!state.fetchedAddress || state.lastFetchedQuery !== rawQuery)) {
       const hasManualArea = el.manualArea.value.trim().length > 0;
       if (!hasManualArea) {
@@ -427,87 +397,55 @@
       return;
     }
 
-    el.saveAndShowBtn.disabled = true;
+    const kw = getKuwaitNow();
+    const savedRecord = {
+      id:
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      complaintNumber,
+      paciNumber: resolvedPaci,
+      buildingPaci: state.fetchedAddress?.buildingPaci || resolvedPaci,
+      day: kw.day,
+      date: kw.date,
+      dateIso: kw.dateIso,
+      time: kw.time,
+      createdAt: kw.isoTimestamp,
+      governorate: state.fetchedAddress?.governorate || '',
+      area,
+      block,
+      street,
+      avenue,
+      houseParcel,
+      phone,
+      operator,
+      shift,
+      detailsArabic:
+        state.fetchedAddress?.detailsArabic ||
+        [
+          area,
+          block ? `قطعة ${block}` : '',
+          street ? `شارع ${street}` : '',
+          avenue ? `جادة ${avenue}` : '',
+          houseParcel
+        ]
+          .filter(Boolean)
+          .join(' - '),
+      lat: state.fetchedAddress?.lat ?? null,
+      lng: state.fetchedAddress?.lng ?? null,
+      kuwaitFinderUrl:
+        state.fetchedAddress?.kuwaitFinderUrl ||
+        (resolvedPaci ? `https://gis.paci.gov.kw/Search/${encodeURIComponent(resolvedPaci)}` : ''),
+      googleMapsUrl: state.fetchedAddress?.googleMapsUrl || ''
+    };
 
-    try {
-      const payload = {
-        complaintNumber,
-        paciNumber: resolvedPaci,
-        buildingPaci: state.fetchedAddress?.buildingPaci || resolvedPaci,
-        governorate: state.fetchedAddress?.governorate || '',
-        area,
-        block,
-        street,
-        avenue,
-        houseParcel,
-        phone,
-        operator,
-        shift,
-        detailsArabic:
-          state.fetchedAddress?.detailsArabic ||
-          [
-            area,
-            block ? `قطعة ${block}` : '',
-            street ? `شارع ${street}` : '',
-            avenue ? `جادة ${avenue}` : '',
-            houseParcel
-          ]
-            .filter(Boolean)
-            .join(' - '),
-        lat: state.fetchedAddress?.lat ?? null,
-        lng: state.fetchedAddress?.lng ?? null,
-        kuwaitFinderUrl: state.fetchedAddress?.kuwaitFinderUrl || '',
-        googleMapsUrl: state.fetchedAddress?.googleMapsUrl || ''
-      };
+    const localList = readLocalComplaints().filter((c) => c.id !== savedRecord.id);
+    localList.unshift(savedRecord);
+    writeLocalComplaints(localList);
 
-      let savedRecord = null;
-      try {
-        const res = await fetch('/api/complaints', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        const json = await res.json();
-        if (res.ok && json.ok && json.item) {
-          savedRecord = json.item;
-        } else if (!state.isVercel) {
-          showBanner('error', json.error || 'حدث خطأ أثناء حفظ الشكوى.');
-          return;
-        }
-      } catch {
-        if (!state.isVercel) {
-          showBanner('error', 'تعذر حفظ الشكوى. تحقق من الاتصال بالخادم.');
-          return;
-        }
-      }
-
-      if (!savedRecord) {
-        const kw = getKuwaitNow();
-        savedRecord = {
-          id:
-            typeof crypto !== 'undefined' && crypto.randomUUID
-              ? crypto.randomUUID()
-              : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          ...payload,
-          day: kw.day,
-          date: kw.date,
-          dateIso: kw.dateIso,
-          time: kw.time,
-          createdAt: kw.isoTimestamp
-        };
-      }
-
-      // Always mirror in localStorage for Vercel persistence
-      const localList = readLocalComplaints().filter((c) => c.id !== savedRecord.id);
-      localList.unshift(savedRecord);
-      writeLocalComplaints(localList);
-
-      showToast(`تم حفظ الشكوى رقم ${savedRecord.complaintNumber} بنجاح`);
-      openFormModal(savedRecord);
-      loadComplaints();
-    } finally {
-      el.saveAndShowBtn.disabled = false;
-    }
+    showToast(`تم حفظ الشكوى رقم ${savedRecord.complaintNumber} محلياً على جهازك`);
+    openFormModal(savedRecord);
+    loadComplaints();
   }
 
   /* =========================================================
@@ -568,54 +506,21 @@
   }
 
   /* =========================================================
-     COMPLAINTS LOG & EXCEL EXPORT
+     COMPLAINTS LOG & 100% LOCAL EXCEL EXPORT
      ========================================================= */
-  async function loadComplaints() {
-    if (state.isVercel) {
-      const allLocal = readLocalComplaints();
-      const todayCount = filterComplaintItems(allLocal, { scope: 'today' }).length;
-      const filtered = filterComplaintItems(allLocal, {
-        scope: state.logScope,
-        q: state.logQuery
-      });
-      state.complaints = filtered;
-      el.desktopTodayBadge.textContent = String(todayCount);
-      el.mobileTodayBadge.textContent = String(todayCount);
-      el.logStatsText.textContent = `شكاوى اليوم: ${todayCount}   •   الإجمالي المحفوظ: ${allLocal.length}`;
-      renderComplaintsList(filtered);
-      return;
-    }
-
-    const params = new URLSearchParams({
+  function loadComplaints() {
+    const allLocal = readLocalComplaints();
+    const todayCount = filterComplaintItems(allLocal, { scope: 'today' }).length;
+    const filtered = filterComplaintItems(allLocal, {
       scope: state.logScope,
       q: state.logQuery
     });
 
-    try {
-      const res = await fetch(`/api/complaints?${params.toString()}`);
-      const json = await res.json();
-      if (!json.ok) return;
-
-      if (json.isVercel) {
-        state.isVercel = true;
-        return loadComplaints();
-      }
-
-      state.complaints = json.items || [];
-      el.desktopTodayBadge.textContent = String(json.todayCount || 0);
-      el.mobileTodayBadge.textContent = String(json.todayCount || 0);
-      el.logStatsText.textContent = `شكاوى اليوم: ${json.todayCount || 0}   •   الإجمالي المحفوظ: ${json.totalCount || 0}`;
-
-      renderComplaintsList(state.complaints);
-    } catch {
-      const allLocal = readLocalComplaints();
-      const filtered = filterComplaintItems(allLocal, {
-        scope: state.logScope,
-        q: state.logQuery
-      });
-      state.complaints = filtered;
-      renderComplaintsList(filtered);
-    }
+    state.complaints = filtered;
+    el.desktopTodayBadge.textContent = String(todayCount);
+    el.mobileTodayBadge.textContent = String(todayCount);
+    el.logStatsText.textContent = `شكاوى اليوم: ${todayCount}   •   الإجمالي المحفوظ على جهازك: ${allLocal.length}`;
+    renderComplaintsList(filtered);
   }
 
   function formatShortAddress(item) {
@@ -695,7 +600,7 @@
       .join('');
   }
 
-  async function handleListAction(e) {
+  function handleListAction(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const { action, id } = btn.dataset;
@@ -710,59 +615,24 @@
       const ok = window.confirm(`هل تريد حذف الشكوى رقم (${item.complaintNumber}) من السجل؟`);
       if (!ok) return;
 
-      // Remove from localStorage mirror
       writeLocalComplaints(readLocalComplaints().filter((c) => c.id !== id));
-
-      if (!state.isVercel) {
-        try {
-          await fetch(`/api/complaints/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        } catch {}
-      }
-
       showToast('تم حذف الشكوى من السجل');
       loadComplaints();
     }
   }
 
-  async function triggerExcelDownload(scope) {
-    showToast(scope === 'today' ? 'جاري تنزيل ملف Excel لسجل النوبة...' : 'جاري تنزيل ملف Excel الكامل...');
-
-    if (!state.isVercel) {
-      const params = new URLSearchParams({ scope });
-      if (state.logQuery) params.set('q', state.logQuery);
-      window.location.href = `/api/export/excel?${params.toString()}`;
-      return;
-    }
-
-    // On Vercel, POST the persistent browser complaints so Excel always has the exact saved shift data
-    try {
-      const allLocal = readLocalComplaints();
-      const itemsToExport = filterComplaintItems(allLocal, { scope, q: state.logQuery });
-      const res = await fetch('/api/export/excel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: itemsToExport, scope })
-      });
-      if (!res.ok) throw new Error('Export error');
-
-      const blob = await res.blob();
-      const kw = getKuwaitNow();
-      const filename =
-        scope === 'today'
-          ? `سجل_شكاوى_النوبة_${kw.dateIso}.xlsx`
-          : `سجل_الشكاوى_الكامل_${kw.dateIso}.xlsx`;
-
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch {
-      showToast('حدث خطأ أثناء إنشاء ملف Excel.');
-    }
+  function triggerExcelDownload(scope) {
+    const allLocal = readLocalComplaints();
+    const itemsToExport = filterComplaintItems(allLocal, { scope, q: state.logQuery });
+    window.LocalExcel.downloadComplaintsXlsx(itemsToExport, {
+      scope,
+      kuwaitNow: getKuwaitNow()
+    });
+    showToast(
+      scope === 'today'
+        ? 'تم إنشاء وتنزيل ملف Excel لسجل النوبة محلياً على جهازك'
+        : 'تم إنشاء وتنزيل ملف Excel الكامل محلياً على جهازك'
+    );
   }
 
   /* =========================================================
@@ -840,19 +710,8 @@
   el.operatorName.addEventListener('input', persistShiftDefaults);
   el.shiftName.addEventListener('input', persistShiftDefaults);
 
-  async function init() {
-    loadSavedShiftDefaults();
-    updateClock();
-    setInterval(updateClock, 15000);
-    try {
-      const res = await fetch('/api/health');
-      const json = await res.json();
-      if (json && json.isVercel) {
-        state.isVercel = true;
-      }
-    } catch {}
-    loadComplaints();
-  }
-
-  init();
+  loadSavedShiftDefaults();
+  updateClock();
+  setInterval(updateClock, 15000);
+  loadComplaints();
 })();

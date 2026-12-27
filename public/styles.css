@@ -220,6 +220,18 @@ body {
   line-height: 1.5;
 }
 
+.privacy-note {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 4px 10px;
+  border-radius: 8px;
+  display: inline-block;
+}
+
 /* Form Inputs (16px font prevents iOS Safari zoom!) */
 .form-grid {
   display: grid;

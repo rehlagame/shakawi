@@ -1,14 +1,9 @@
 {
   "name": "shakawi",
   "version": "1.0.0",
-  "description": "نظام تسجيل وطباعة شكاوى مركز طوارئ مياه الدوحة مع جلب العنوان تلقائياً عبر الرقم الآلي PACI وتصدير Excel",
+  "description": "نظام تسجيل وطباعة شكاوى مركز طوارئ مياه الدوحة — يعمل محلياً بالكامل داخل المتصفح دون إرسال أي بيانات بلاغات لأي خادم خارجي",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
-  },
-  "dependencies": {
-    "exceljs": "^4.4.0",
-    "express": "^4.21.2"
+    "start": "node server.js"
   }
 }
