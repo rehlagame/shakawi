@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="شكاوى الدوحة" />
+  <meta name="theme-color" content="#0B3B60" />
+  <title>نظام شكاوى مركز طوارئ مياه الدوحة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- App Chrome (Hidden on Print) -->
+  <div class="app-shell no-print">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-logos">
+            <img src="/assets/kuwait-emblem.png" alt="شعار دولة الكويت" class="hdr-logo-kuwait" />
+            <img src="/assets/mew-logo.png" alt="شعار وزارة الكهرباء والماء والطاقة المتجددة" class="hdr-logo-mew" />
+          </div>
+          <div class="brand-text">
+            <h1>مركز طوارئ مياه الدوحة</h1>
+            <p>وزارة الكهرباء والماء والطاقة المتجددة</p>
+          </div>
+        </div>
+        <div class="kuwait-clock" id="kuwaitClock" title="التوقيت الحالي لدولة الكويت">
+          <span class="clock-dot"></span>
+          <span id="clockText">جاري تحديث توقيت الكويت...</span>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="desktop-tabs" aria-label="التنقل الرئيسي">
+        <button type="button" class="tab-btn active" data-tab="new">
+          <span class="tab-icon">📝</span>
+          <span>تسجيل شكوى جديدة</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="log">
+          <span class="tab-icon">📋</span>
+          <span>سجل الشكاوى وتصدير Excel</span>
+          <span class="badge" id="desktopTodayBadge">0</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: NEW COMPLAINT -->
+      <section id="tab-new" class="tab-panel active">
+        <div class="entry-layout">
+          <div class="card entry-card">
+            <div class="card-header">
+              <div>
+                <h2>بيانات الشكوى السريعة</h2>
+                <p class="card-subtitle">أدخل رقم الشكوى والرقم الآلي أو العنوان الكامل — يُسجَّل العنوان وتوقيت الكويت تلقائياً</p>
+              </div>
+            </div>
+
+            <form id="complaintForm" novalidate>
+              <div class="form-grid">
+                <div class="field-group">
+                  <label for="complaintNumber">رقم الشكوى <span class="req">*</span></label>
+                  <input
+                    type="text"
+                    id="complaintNumber"
+                    name="complaintNumber"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    placeholder="أدخل رقم الشكوى..."
+                    required
+                  />
+                </div>
+
+                <div class="field-group">
+                  <label for="paciNumber">الرقم الآلي أو العنوان الكامل <span class="req">*</span></label>
+                  <div class="input-with-btn">
+                    <input
+                      type="text"
+                      id="paciNumber"
+                      name="paciNumber"
+                      inputmode="text"
+                      autocomplete="off"
+                      placeholder="مثال: 15376449 أو صباح الناصر قطعة 3 شارع 16 منزل 8"
+                      maxlength="150"
+                      required
+                    />
+                    <button type="button" id="lookupBtn" class="btn btn-secondary">
+                      <span class="btn-label">بحث</span>
+                      <span class="spinner hidden" id="lookupSpinner"></span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Optional Fields: Phone, Operator, Shift -->
+              <div class="optional-fields-box">
+                <div class="optional-fields-title">بيانات إضافية <span class="opt-tag">غير إلزامي</span></div>
+                <div class="optional-grid">
+                  <div class="field-group">
+                    <label for="callerPhone">رقم الهاتف</label>
+                    <input
+                      type="tel"
+                      id="callerPhone"
+                      name="callerPhone"
+                      inputmode="tel"
+                      autocomplete="off"
+                      placeholder="اختياري..."
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label for="operatorName">اسم مأمور البدالة</label>
+                    <input
+                      type="text"
+                      id="operatorName"
+                      name="operatorName"
+                      autocomplete="off"
+                      placeholder="اختياري..."
+                    />
+                  </div>
+                  <div class="field-group">
+                    <label for="shiftName">النوبة</label>
+                    <input
+                      type="text"
+                      id="shiftName"
+                      name="shiftName"
+                      autocomplete="off"
+                      placeholder="أ / ب / ج / د"
+                      maxlength="10"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Lookup Status / Alerts -->
+              <div id="statusBanner" class="banner hidden" role="status" aria-live="polite"></div>
+              <div id="duplicateBanner" class="banner banner-warning hidden" role="alert"></div>
+
+              <!-- Fetched Address Summary -->
+              <div id="addressSummary" class="address-box hidden">
+                <div class="address-box-head">
+                  <span class="address-badge">✓ تم جلب العنوان بدقة من كويت فايندر</span>
+                  <div class="address-links">
+                    <a id="kfLink" href="#" target="_blank" rel="noopener noreferrer" class="mini-link">كويت فايندر ↗</a>
+                    <a id="mapsLink" href="#" target="_blank" rel="noopener noreferrer" class="mini-link hidden">خرائط جوجل ↗</a>
+                  </div>
+                </div>
+
+                <div class="address-pills">
+                  <div class="addr-pill">
+                    <span class="pill-lbl">المنطقة</span>
+                    <strong id="sumArea">—</strong>
+                  </div>
+                  <div class="addr-pill">
+                    <span class="pill-lbl">القطعة</span>
+                    <strong id="sumBlock">—</strong>
+                  </div>
+                  <div class="addr-pill">
+                    <span class="pill-lbl">الشارع</span>
+                    <strong id="sumStreet">—</strong>
+                  </div>
+                  <div class="addr-pill">
+                    <span class="pill-lbl">جادة</span>
+                    <strong id="sumAvenue">—</strong>
+                  </div>
+                  <div class="addr-pill addr-pill-wide">
+                    <span class="pill-lbl">منزل / قسيمة</span>
+                    <strong id="sumHouseParcel">—</strong>
+                  </div>
+                </div>
+                <p id="sumDetails" class="details-caption"></p>
+              </div>
+
+              <!-- Manual Edit / Fallback Toggle -->
+              <div class="manual-toggle-row">
+                <button type="button" id="toggleManualBtn" class="link-btn">
+                  ✏️ تعديل أو إدخال العنوان يدوياً (عند الحاجة)
+                </button>
+              </div>
+
+              <div id="manualFields" class="manual-grid hidden">
+                <div class="field-group">
+                  <label for="manualArea">المنطقة</label>
+                  <input type="text" id="manualArea" placeholder="مثال: صباح الناصر" />
+                </div>
+                <div class="field-group">
+                  <label for="manualBlock">القطعة</label>
+                  <input type="text" id="manualBlock" placeholder="مثال: 6" />
+                </div>
+                <div class="field-group">
+                  <label for="manualStreet">الشارع</label>
+                  <input type="text" id="manualStreet" placeholder="مثال: 45" />
+                </div>
+                <div class="field-group">
+                  <label for="manualAvenue">جادة</label>
+                  <input type="text" id="manualAvenue" placeholder="اختياري" />
+                </div>
+                <div class="field-group manual-wide">
+                  <label for="manualHouseParcel">منزل / قسيمة</label>
+                  <input type="text" id="manualHouseParcel" placeholder="مثال: منزل 42 / قسيمة 210" />
+                </div>
+              </div>
+
+              <!-- Auto Kuwait Timestamp Info -->
+              <div class="auto-time-strip">
+                <div class="time-chip"><span>اليوم:</span> <strong id="previewDay">—</strong></div>
+                <div class="time-chip"><span>التاريخ:</span> <strong id="previewDate">—</strong></div>
+                <div class="time-chip"><span>الساعة (الكويت):</span> <strong id="previewTime">—</strong></div>
+              </div>
+
+              <!-- Primary Actions -->
+              <div class="form-actions">
+                <button type="submit" id="saveAndShowBtn" class="btn btn-primary btn-lg">
+                  <span>📄 حفظ وعرض النموذج للطباعة</span>
+                </button>
+                <button type="button" id="resetBtn" class="btn btn-ghost">
+                  مسح الحقول
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: COMPLAINTS LOG & EXCEL EXPORT -->
+      <section id="tab-log" class="tab-panel">
+        <div class="card log-card">
+          <div class="log-header">
+            <div>
+              <h2>سجل الشكاوى اليومي</h2>
+              <p class="card-subtitle" id="logStatsText">جاري تحميل السجل...</p>
+            </div>
+            <div class="export-actions">
+              <button type="button" id="exportTodayBtn" class="btn btn-excel">
+                <span>📊 تصدير سجل النوبة إلى Excel</span>
+              </button>
+              <button type="button" id="exportAllBtn" class="btn btn-outline">
+                <span>تصدير الكل (Excel)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="log-controls">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input
+                type="search"
+                id="logSearchInput"
+                placeholder="ابحث برقم الشكوى أو الرقم الآلي أو الهاتف أو المنطقة..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="scope-pills" role="group" aria-label="نطاق العرض">
+              <button type="button" class="scope-btn active" data-scope="today">شكاوى اليوم</button>
+              <button type="button" class="scope-btn" data-scope="all">جميع الشكاوى</button>
+            </div>
+          </div>
+
+          <!-- Desktop Table -->
+          <div class="table-wrap" id="logTableWrap">
+            <table class="log-table">
+              <thead>
+                <tr>
+                  <th>رقم الشكوى</th>
+                  <th>الرقم الآلي</th>
+                  <th>اليوم / التاريخ / الساعة</th>
+                  <th>العنوان</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="logTableBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Mobile Cards -->
+          <div class="mobile-cards" id="logMobileCards"></div>
+
+          <div class="empty-state hidden" id="logEmptyState">
+            <div class="empty-icon">📭</div>
+            <h3>لا توجد شكاوى مطابقة</h3>
+            <p>سجّل شكوى جديدة من التبويب الأول لتظهر هنا مباشرة وتصبح جاهزة لإعادة الطباعة وتصدير Excel.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation (iPhone / iPad friendly) -->
+    <nav class="mobile-bottom-nav" aria-label="التنقل السفلي">
+      <button type="button" class="mob-nav-btn active" data-tab="new">
+        <span class="mob-nav-icon">📝</span>
+        <span>تسجيل شكوى</span>
+      </button>
+      <button type="button" class="mob-nav-btn" data-tab="log">
+        <span class="mob-nav-icon">📋</span>
+        <span>السجل و Excel</span>
+        <span class="mob-badge" id="mobileTodayBadge">0</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- FORM PREVIEW MODAL (Screen view + Print container) -->
+  <div id="formModal" class="form-modal hidden" aria-hidden="true">
+    <div class="modal-toolbar no-print">
+      <div class="toolbar-right">
+        <button type="button" id="closeModalBtn" class="btn btn-ghost-light">← رجوع</button>
+        <div class="modal-title-group">
+          <strong id="modalTitle">نموذج شكوى رقم —</strong>
+          <span id="modalSubtitle">جاهز للطباعة بحجم A4 أفقي</span>
+        </div>
+      </div>
+      <div class="toolbar-left">
+        <a id="modalKfLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost-light hidden">
+          📍 كويت فايندر
+        </a>
+        <button type="button" id="newComplaintFromModalBtn" class="btn btn-ghost-light">
+          + شكوى جديدة
+        </button>
+        <button type="button" id="printFormBtn" class="btn btn-print">
+          🖨️ طباعة النموذج
+        </button>
+      </div>
+    </div>
+
+    <div class="preview-viewport" id="previewViewport">
+      <div class="sheet-scale-frame" id="sheetScaleFrame">
+        <div class="sheet-scaler" id="sheetScaler">
+        <!-- 100% EXACT OFFICIAL DOCUMENT TEMPLATE (Original PDF rendered at 450 DPI) -->
+        <article class="official-sheet" id="officialSheet" dir="rtl">
+          <img
+            src="/assets/official-form.png"
+            alt="نموذج شكوى مركز طوارئ مياه الدوحة الرسمي"
+            class="official-bg-img"
+            draggable="false"
+          />
+
+          <!-- Dynamic Official Fields Overlay (Exact Arial font matching original PDF) -->
+          <div class="pdf-overlay-layer" aria-label="بيانات الشكوى المعبأة تلقائياً">
+            <!-- Row 1 -->
+            <div class="pdf-field field-complaint" id="fComplaintNumber"></div>
+            <div class="pdf-field field-day" id="fDay"></div>
+            <div class="pdf-field field-date" id="fDate" dir="ltr"></div>
+            <div class="pdf-field field-time" id="fTime"></div>
+
+            <!-- Row 2 (Address) -->
+            <div class="pdf-field field-area" id="fArea"></div>
+            <div class="pdf-field field-block" id="fBlock"></div>
+            <div class="pdf-field field-street" id="fStreet"></div>
+            <div class="pdf-field field-avenue" id="fAvenue"></div>
+            <div class="pdf-field field-house" id="fHouseParcel"></div>
+
+            <!-- Row 3 (Optional: Phone, Operator, Shift) -->
+            <div class="pdf-field field-phone" id="fPhone" dir="ltr"></div>
+            <div class="pdf-field field-operator" id="fOperator"></div>
+            <div class="pdf-field field-shift" id="fShift"></div>
+          </div>
+        </article>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast no-print hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
