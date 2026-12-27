@@ -288,35 +288,58 @@
     el.lookupSpinner.classList.remove('hidden');
 
     try {
-      const res = await fetch(`/api/lookup?q=${encodeURIComponent(rawQuery)}`);
-      const json = await res.json();
+      let data = null;
+      let serverDup = null;
 
-      if (!res.ok || !json.ok) {
-        state.fetchedAddress = null;
-        state.lastFetchedQuery = '';
-        el.addressSummary.classList.add('hidden');
-        showBanner('error', json.error || 'يرجى التحقق من العنوان');
-        return null;
+      // Primary: Direct browser lookup against Kuwait Finder (uses user's Kuwait IP, avoids Vercel geo-block)
+      if (window.PaciClient && typeof window.PaciClient.lookupDirect === 'function') {
+        try {
+          data = await window.PaciClient.lookupDirect(rawQuery);
+        } catch (directErr) {
+          if (directErr && directErr.isNotFound) {
+            state.fetchedAddress = null;
+            state.lastFetchedQuery = '';
+            el.addressSummary.classList.add('hidden');
+            showBanner('error', directErr.message || 'يرجى التحقق من العنوان');
+            return null;
+          }
+          // Network error on direct lookup: try backend proxy fallback if available
+        }
       }
 
-      state.fetchedAddress = json.data;
+      if (!data) {
+        const res = await fetch(`/api/lookup?q=${encodeURIComponent(rawQuery)}`);
+        const json = await res.json();
+
+        if (!res.ok || !json.ok) {
+          state.fetchedAddress = null;
+          state.lastFetchedQuery = '';
+          el.addressSummary.classList.add('hidden');
+          showBanner('error', json.error || 'يرجى التحقق من العنوان');
+          return null;
+        }
+        data = json.data;
+        serverDup = json.duplicates && json.duplicates.samePaciToday;
+      }
+
+      state.fetchedAddress = data;
       state.lastFetchedQuery = rawQuery;
-      populateManualInputs(json.data);
-      renderAddressSummary(json.data);
+      populateManualInputs(data);
+      renderAddressSummary(data);
 
       const dup =
-        (json.duplicates && json.duplicates.samePaciToday) ||
-        findLocalDuplicateToday(json.data.inputPaci || json.data.buildingPaci);
+        serverDup ||
+        findLocalDuplicateToday(data.inputPaci || data.buildingPaci);
 
       if (dup) {
         el.duplicateBanner.textContent = `تنبيه: يوجد بلاغ مسجل مسبقاً لهذا العنوان اليوم (شكوى رقم ${dup.complaintNumber} الساعة ${dup.time}).`;
         el.duplicateBanner.classList.remove('hidden');
       }
 
-      return json.data;
+      return data;
     } catch {
       el.manualFields.classList.remove('hidden');
-      showBanner('error', 'تعذر الاتصال بخدمة البحث حالياً. يمكنك كتابة العنوان يدوياً أدناه.');
+      showBanner('error', 'يرجى التحقق من العنوان أو إدخاله يدوياً أدناه.');
       return null;
     } finally {
       el.lookupBtn.disabled = false;

@@ -1,6 +1,11 @@
 {
   "version": 2,
+  "regions": ["dxb1"],
   "rewrites": [
+    {
+      "source": "/favicon.ico",
+      "destination": "/assets/mew-logo.png"
+    },
     {
       "source": "/api/(.*)",
       "destination": "/api/index.js"
